@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #F7F6F2;
+  --bg-surface: #FFFFFF;
+  --bg-surface-subtle: #EFEDE7;
+  --border-hairline: #E3E0D8;
+  --text-primary: #18191C;
+  --text-secondary: #5B606B;
+  --text-muted: #7C828E;
+  --accent: #B8741E;
+  --accent-hover: #9E6216;
+  --accent-soft: rgba(184, 116, 30, 0.12);
+}
+
+.theme-sepia {
+  --bg-canvas: #F3ECE0;
+  --bg-surface: #FAF5EB;
+  --bg-surface-subtle: #EAE0CF;
+  --border-hairline: #DCD0BC;
+  --text-primary: #2B241C;
+  --text-secondary: #5E5244;
+  --text-muted: #7F7262;
+  --accent: #A96518;
+  --accent-hover: #8E5412;
+  --accent-soft: rgba(169, 101, 24, 0.14);
+}
+
+.dark {
+  --bg-canvas: #0F1115;
+  --bg-surface: #161920;
+  --bg-surface-subtle: #1D212B;
+  --border-hairline: #262B36;
+  --text-primary: #E7E9EE;
+  --text-secondary: #A1A8B6;
+  --text-muted: #7C8496;
+  --accent: #DDA14B;
+  --accent-hover: #E7B263;
+  --accent-soft: rgba(221, 161, 75, 0.14);
+}
+
+.dark.theme-oled {
+  --bg-canvas: #050506;
+  --bg-surface: #0D0E12;
+  --bg-surface-subtle: #14161D;
+  --border-hairline: #20232C;
+  --text-primary: #E2E4E9;
+  --text-secondary: #989FAD;
+  --text-muted: #72798A;
+  --accent: #DDA14B;
+  --accent-hover: #E7B263;
+  --accent-soft: rgba(221, 161, 75, 0.15);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    letter-spacing: 0.005em;
+    min-height: 100dvh;
+    overflow-x: hidden;
+  }
+
+  .dark body {
+    letter-spacing: 0.01em;
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-serif), Georgia, serif;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-hairline);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}

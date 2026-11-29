@@ -1,0 +1,373 @@
+{
+  "entities": {
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "A saved chapter and page bookmark for a manga.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "mangaSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$",
+          "description": "URL slug of the manga."
+        },
+        "mangaTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Display title of the manga."
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Cover image URL from CDN."
+        },
+        "chapterNum": {
+          "type": "number",
+          "description": "Numeric chapter number."
+        },
+        "chapterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Display chapter name."
+        },
+        "chapterSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-.]+$",
+          "description": "Chapter slug identifier."
+        },
+        "pageIndex": {
+          "type": "number",
+          "description": "Zero-based page index where the user placed the bookmark."
+        },
+        "totalPages": {
+          "type": "number",
+          "description": "Total number of pages in this chapter."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional personal bookmark note."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "mangaSlug",
+        "mangaTitle",
+        "coverUrl",
+        "chapterNum",
+        "chapterName",
+        "chapterSlug",
+        "pageIndex",
+        "totalPages",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReadingHistory": {
+      "title": "ReadingHistory",
+      "description": "Latest reading checkpoint for a manga.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mangaSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "mangaTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "lastChapterNum": {
+          "type": "number"
+        },
+        "lastChapterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "lastChapterSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-.]+$"
+        },
+        "lastPageIndex": {
+          "type": "number"
+        },
+        "totalPages": {
+          "type": "number"
+        },
+        "progressPercent": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "mangaSlug",
+        "mangaTitle",
+        "coverUrl",
+        "lastChapterNum",
+        "lastChapterName",
+        "lastChapterSlug",
+        "lastPageIndex",
+        "totalPages",
+        "progressPercent",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChapterRead": {
+      "title": "ChapterRead",
+      "description": "Per-chapter reading log and progress for history and chapter-read indicators.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mangaSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "mangaTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "chapterNum": {
+          "type": "number"
+        },
+        "chapterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "chapterSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-.]+$"
+        },
+        "lastPageIndex": {
+          "type": "number"
+        },
+        "totalPages": {
+          "type": "number"
+        },
+        "progressPercent": {
+          "type": "number"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "mangaSlug",
+        "mangaTitle",
+        "chapterNum",
+        "chapterName",
+        "chapterSlug",
+        "lastPageIndex",
+        "totalPages",
+        "progressPercent",
+        "completed",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReaderPreference": {
+      "title": "ReaderPreference",
+      "description": "Synced eye-care and layout preferences for the reader.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "oled", "sepia", "light"]
+        },
+        "readingMode": {
+          "type": "string",
+          "enum": ["vertical", "paged"]
+        },
+        "imageWidth": {
+          "type": "string",
+          "enum": ["compact", "fit", "wide"]
+        },
+        "brightness": {
+          "type": "number"
+        },
+        "autoHideBars": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "theme",
+        "readingMode",
+        "imageWidth",
+        "brightness",
+        "autoHideBars",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MirroredChapter": {
+      "title": "MirroredChapter",
+      "description": "Manifest of chapter or cover images mirrored to public Appwrite Storage bucket.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mangaSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "chapterNum": {
+          "type": "number",
+          "description": "-1 for cover image, >= 0 for chapter number."
+        },
+        "bucketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fileIds": {
+          "type": "array",
+          "description": "Ordered Appwrite Storage file IDs (max 250)."
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "mangaSlug",
+        "chapterNum",
+        "bucketId",
+        "projectId",
+        "endpoint",
+        "fileIds",
+        "pageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Owner's bookmarked chapters and page checkpoints."
+    },
+    "/users/{userId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/ReadingHistory" },
+      "description": "Owner's latest reading checkpoint per manga."
+    },
+    "/users/{userId}/chapterReads/{readId}": {
+      "schema": { "$ref": "#/entities/ChapterRead" },
+      "description": "Owner's per-chapter reading log and completion state."
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/ReaderPreference" },
+      "description": "Owner's synced reading theme and layout preferences."
+    },
+    "/users/{userId}/mirroredChapters/{mirrorId}": {
+      "schema": { "$ref": "#/entities/MirroredChapter" },
+      "description": "Owner's Appwrite CDN mirrored chapter and cover file manifests."
+    }
+  }
+}

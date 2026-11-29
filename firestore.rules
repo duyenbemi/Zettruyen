@@ -1,0 +1,375 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // === Global Primitives ===
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAllowedOwner(userId) {
+      return isVerifiedEmail()
+        && request.auth.token.email == 'zapstu204@gmail.com'
+        && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isBoundedString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidSlug(val) {
+      return isNonEmptyString(val, 120) && val.matches('^[a-z0-9-]+$');
+    }
+
+    function isValidChapterSlug(val) {
+      return isNonEmptyString(val, 120) && val.matches('^[a-zA-Z0-9_\\-.]+$');
+    }
+
+    function isNumberInRange(val, minVal, maxVal) {
+      return (val is int || val is float) && val >= minVal && val <= maxVal;
+    }
+
+    // === Validation Blueprints ===
+    function isValidBookmark(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'mangaSlug', 'mangaTitle', 'coverUrl',
+          'chapterNum', 'chapterName', 'chapterSlug',
+          'pageIndex', 'totalPages', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'mangaSlug', 'mangaTitle', 'coverUrl',
+          'chapterNum', 'chapterName', 'chapterSlug',
+          'pageIndex', 'totalPages', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidSlug(data.mangaSlug)
+        && isNonEmptyString(data.mangaTitle, 200)
+        && isBoundedString(data.coverUrl, 500)
+        && isNumberInRange(data.chapterNum, 0, 100000)
+        && isNonEmptyString(data.chapterName, 120)
+        && isValidChapterSlug(data.chapterSlug)
+        && isNumberInRange(data.pageIndex, 0, 2000)
+        && isNumberInRange(data.totalPages, 0, 2000)
+        && isBoundedString(data.note, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReadingHistory(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'mangaSlug', 'mangaTitle', 'coverUrl',
+          'lastChapterNum', 'lastChapterName', 'lastChapterSlug',
+          'lastPageIndex', 'totalPages', 'progressPercent',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'mangaSlug', 'mangaTitle', 'coverUrl',
+          'lastChapterNum', 'lastChapterName', 'lastChapterSlug',
+          'lastPageIndex', 'totalPages', 'progressPercent',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidSlug(data.mangaSlug)
+        && isNonEmptyString(data.mangaTitle, 200)
+        && isBoundedString(data.coverUrl, 500)
+        && isNumberInRange(data.lastChapterNum, 0, 100000)
+        && isNonEmptyString(data.lastChapterName, 120)
+        && isValidChapterSlug(data.lastChapterSlug)
+        && isNumberInRange(data.lastPageIndex, 0, 2000)
+        && isNumberInRange(data.totalPages, 0, 2000)
+        && isNumberInRange(data.progressPercent, 0, 100)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChapterRead(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'mangaSlug', 'mangaTitle',
+          'chapterNum', 'chapterName', 'chapterSlug',
+          'lastPageIndex', 'totalPages', 'progressPercent',
+          'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'mangaSlug', 'mangaTitle',
+          'chapterNum', 'chapterName', 'chapterSlug',
+          'lastPageIndex', 'totalPages', 'progressPercent',
+          'completed', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidSlug(data.mangaSlug)
+        && isNonEmptyString(data.mangaTitle, 200)
+        && isNumberInRange(data.chapterNum, 0, 100000)
+        && isNonEmptyString(data.chapterName, 120)
+        && isValidChapterSlug(data.chapterSlug)
+        && isNumberInRange(data.lastPageIndex, 0, 2000)
+        && isNumberInRange(data.totalPages, 0, 2000)
+        && isNumberInRange(data.progressPercent, 0, 100)
+        && data.completed is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReaderPreference(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'theme', 'readingMode', 'imageWidth',
+          'brightness', 'autoHideBars', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'theme', 'readingMode', 'imageWidth',
+          'brightness', 'autoHideBars', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && data.theme in ['dark', 'oled', 'sepia', 'light']
+        && data.readingMode in ['vertical', 'paged']
+        && data.imageWidth in ['compact', 'fit', 'wide']
+        && isNumberInRange(data.brightness, 40, 100)
+        && data.autoHideBars is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // === User-Scoped Collections (Owner-Only) ===
+    match /users/{userId}/bookmarks/{bookmarkId} {
+      allow get: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(bookmarkId);
+
+      allow list: if isAllowedOwner(userId)
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(bookmarkId)
+        && isValidBookmark(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(bookmarkId)
+        && isValidBookmark(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().mangaSlug == existing().mangaSlug
+        && incoming().chapterNum == existing().chapterNum
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update bookmark page checkpoint or note
+          incoming().diff(existing()).affectedKeys().hasOnly(['pageIndex', 'totalPages', 'note', 'chapterName', 'chapterSlug', 'coverUrl', 'mangaTitle', 'updatedAt'])
+        );
+
+      allow delete: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(bookmarkId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /users/{userId}/history/{historyId} {
+      allow get: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(historyId);
+
+      allow list: if isAllowedOwner(userId)
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(historyId)
+        && isValidReadingHistory(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(historyId)
+        && isValidReadingHistory(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().mangaSlug == existing().mangaSlug
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Advance reading checkpoint
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'mangaTitle', 'coverUrl', 'lastChapterNum', 'lastChapterName',
+            'lastChapterSlug', 'lastPageIndex', 'totalPages', 'progressPercent', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(historyId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /users/{userId}/chapterReads/{readId} {
+      allow get: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(readId);
+
+      allow list: if isAllowedOwner(userId)
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(readId)
+        && isValidChapterRead(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(readId)
+        && isValidChapterRead(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().mangaSlug == existing().mangaSlug
+        && incoming().chapterNum == existing().chapterNum
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update chapter reading progress
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'mangaTitle', 'chapterName', 'chapterSlug',
+            'lastPageIndex', 'totalPages', 'progressPercent', 'completed', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(readId)
+        && existing().userId == request.auth.uid;
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow get: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId);
+
+      allow list: if isAllowedOwner(userId)
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId)
+        && isValidReaderPreference(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId)
+        && isValidReaderPreference(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Update reader visual/layout preferences
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'theme', 'readingMode', 'imageWidth', 'brightness', 'autoHideBars', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(prefId)
+        && existing().userId == request.auth.uid;
+    }
+
+    function isValidMirroredChapter(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'mangaSlug', 'chapterNum', 'bucketId',
+          'projectId', 'endpoint', 'fileIds', 'pageCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'mangaSlug', 'chapterNum', 'bucketId',
+          'projectId', 'endpoint', 'fileIds', 'pageCount',
+          'createdAt', 'updatedAt'
+        ])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isValidSlug(data.mangaSlug)
+        && isNumberInRange(data.chapterNum, -1, 100000)
+        && isValidId(data.bucketId) && data.bucketId.size() <= 64
+        && isValidId(data.projectId) && data.projectId.size() <= 64
+        && isNonEmptyString(data.endpoint, 200)
+        && data.endpoint.matches('^https://[a-zA-Z0-9._\\-/]+$')
+        && data.fileIds is list
+        && data.fileIds.size() <= 250
+        && (data.fileIds.size() == 0 || (data.fileIds[0] is string && data.fileIds[0].size() <= 64))
+        && isNumberInRange(data.pageCount, 0, 250)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /users/{userId}/mirroredChapters/{mirrorId} {
+      allow get: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(mirrorId);
+
+      allow list: if isAllowedOwner(userId)
+        && resource.data.userId == request.auth.uid;
+
+      allow create: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(mirrorId)
+        && isValidMirroredChapter(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(mirrorId)
+        && isValidMirroredChapter(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().mangaSlug == existing().mangaSlug
+        && incoming().chapterNum == existing().chapterNum
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: Refresh mirrored Appwrite file IDs
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'bucketId', 'projectId', 'endpoint', 'fileIds', 'pageCount', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isAllowedOwner(userId)
+        && isValidId(userId)
+        && isValidId(mirrorId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}

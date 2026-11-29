@@ -1,0 +1,6 @@
+{
+  "name": "Thư Quán",
+  "description": "Web đọc truyện tranh tối giản hiện đại với chế độ tối bảo vệ mắt, đánh dấu trang và đồng bộ lịch sử đọc.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
