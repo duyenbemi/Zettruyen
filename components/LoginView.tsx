@@ -1,11 +1,23 @@
 'use client';
 
-import React from 'react';
-import { BookOpen, Lock, LogIn } from 'lucide-react';
+import React, { useState } from 'react';
+import { BookOpen, Check, Copy, ExternalLink, Lock, LogIn } from 'lucide-react';
 import { useApp } from './AppProvider';
 
 export function LoginView() {
-  const { signInOwner, signingIn, authError } = useApp();
+  const { signInOwner, signInOwnerRedirect, signingIn, authError, authErrorDetail } =
+    useApp();
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyDomain = async (domain: string) => {
+    try {
+      await navigator.clipboard.writeText(domain);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   return (
     <main className="min-h-dvh flex flex-col items-center justify-center px-5 py-12 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -30,15 +42,67 @@ export function LoginView() {
         {authError && (
           <div
             role="alert"
-            className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-400 leading-relaxed"
+            className="mb-6 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3.5 text-sm text-red-300 leading-relaxed space-y-3"
           >
-            {authError}
+            <p>{authError}</p>
+
+            {authErrorDetail?.unauthorizedDomain && (
+              <div className="space-y-2.5 pt-2 border-t border-red-500/20 text-xs">
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-black/25 px-3 py-2">
+                  <code className="font-mono-num text-[var(--text-primary)] truncate">
+                    {authErrorDetail.unauthorizedDomain}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void handleCopyDomain(authErrorDetail.unauthorizedDomain!)
+                    }
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white/10 hover:bg-white/15 text-[var(--text-primary)] shrink-0 cursor-pointer"
+                  >
+                    {copied ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Đã chép</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Chép domain</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                {authErrorDetail.consoleUrl && (
+                  <a
+                    href={authErrorDetail.consoleUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[var(--accent)] hover:underline font-medium"
+                  >
+                    <span>Mở Firebase Console → Authentication → Authorized domains</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                )}
+              </div>
+            )}
+
+            {authErrorDetail?.canTryRedirect && (
+              <button
+                type="button"
+                disabled={signingIn}
+                onClick={() => void signInOwnerRedirect()}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)] hover:underline cursor-pointer disabled:opacity-50"
+              >
+                <span>Thử đăng nhập bằng chuyển hướng trang</span>
+              </button>
+            )}
           </div>
         )}
 
         <button
           type="button"
-          onClick={signInOwner}
+          onClick={() => void signInOwner()}
           disabled={signingIn}
           className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[var(--accent)] text-[#111215] font-semibold text-sm flex items-center justify-center gap-2.5 hover:bg-[var(--accent-hover)] disabled:opacity-60 transition-colors cursor-pointer"
         >

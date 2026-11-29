@@ -10,11 +10,14 @@ import React, {
   useState,
 } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
+import firebaseConfig from '@/firebase-applet-config.json';
 import { auth, googleProvider, OWNER_EMAIL, testConnection } from '@/lib/firebase';
 import {
   recordReadingProgress,
@@ -58,12 +61,22 @@ interface BundledAppwriteManifest {
 
 const bundledManifest = appwriteManifestJson as BundledAppwriteManifest;
 
+export interface AuthErrorDetail {
+  message: string;
+  code?: string;
+  unauthorizedDomain?: string;
+  consoleUrl?: string;
+  canTryRedirect?: boolean;
+}
+
 interface AppContextValue {
   user: User | null;
   authLoading: boolean;
   authError: string | null;
+  authErrorDetail: AuthErrorDetail | null;
   signingIn: boolean;
   signInOwner: () => Promise<void>;
+  signInOwnerRedirect: () => Promise<void>;
   signOutOwner: () => Promise<void>;
   mangaCache: Record<string, MangaInfo>;
   loadingSlugs: Record<string, boolean>;
@@ -132,7 +145,8 @@ function applyThemeClasses(theme: ThemeMode) {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authErrorDetail, setAuthErrorDetail] = useState<AuthErrorDetail | null>(null);
+  const authError = authErrorDetail?.message ?? null;
   const [signingIn, setSigningIn] = useState(false);
 
   const [mangaCache, setMangaCache] = useState<Record<string, MangaInfo>>({});
@@ -178,20 +192,111 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setHistory([]);
         setChapterReads([]);
         setMirroredChapters([]);
-        setAuthError(
-          `Tài khoản ${firebaseUser.email || 'này'} không có quyền truy cập. Hiện tại hệ thống chỉ cho phép chủ sở hữu đăng nhập.`
-        );
+        setAuthErrorDetail({
+          message: `Tài khoản ${firebaseUser.email || 'này'} không có quyền truy cập. Hiện tại hệ thống chỉ cho phép chủ sở hữu đăng nhập.`,
+          code: 'auth/owner-only',
+        });
         setAuthLoading(false);
         return;
       }
 
-      setAuthError(null);
+      setAuthErrorDetail(null);
       setUser(firebaseUser);
       setAuthLoading(false);
     });
 
     return () => unsub();
   }, []);
+
+  const buildAuthErrorDetail = useCallback((err: unknown): AuthErrorDetail | null => {
+    const code =
+      err && typeof err === 'object' && 'code' in err
+        ? String((err as { code: string }).code)
+        : '';
+
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      return null;
+    }
+
+    const hostname =
+      typeof window !== 'undefined' ? window.location.hostname : '';
+    const consoleUrl = `https://console.firebase.google.com/project/${encodeURIComponent(
+      firebaseConfig.projectId
+    )}/authentication/settings`;
+
+    if (code === 'auth/unauthorized-domain') {
+      return {
+        code,
+        unauthorizedDomain: hostname,
+        consoleUrl,
+        message: `Tên miền "${hostname || 'hiện tại'}" chưa được cấp phép trong Firebase Authentication (Authorized domains). Hãy thêm tên miền này vào Firebase Console rồi thử đăng nhập lại.`,
+      };
+    }
+
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      return {
+        code,
+        canTryRedirect: true,
+        message:
+          'Trình duyệt đang chặn cửa sổ bật lên (popup) đăng nhập Google. Bạn có thể cho phép popup hoặc bấm nút chuyển hướng bên dưới.',
+      };
+    }
+
+    if (code === 'auth/network-request-failed') {
+      return {
+        code,
+        message:
+          'Không thể kết nối máy chủ xác thực Google. Vui lòng kiểm tra kết nối mạng hoặc trình chặn quảng cáo rồi thử lại.',
+      };
+    }
+
+    if (code === 'auth/api-key-not-valid.-please-pass-a-valid-api-key.' || code === 'auth/invalid-api-key') {
+      return {
+        code,
+        message:
+          'Cấu hình Firebase API key không hợp lệ hoặc bị giới hạn HTTP referrer trên tên miền này.',
+      };
+    }
+
+    return {
+      code: code || undefined,
+      canTryRedirect: true,
+      message: code
+        ? `Đăng nhập không thành công (${code}). Vui lòng thử lại.`
+        : 'Đăng nhập không thành công. Vui lòng thử lại.',
+    };
+  }, []);
+
+  // Handle completion of signInWithRedirect fallback on external deployments / mobile
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth)
+      .then(async (cred) => {
+        if (!active || !cred?.user) return;
+        const email = (cred.user.email ?? '').toLowerCase();
+        if (email !== OWNER_EMAIL.toLowerCase() || !cred.user.emailVerified) {
+          await signOut(auth);
+          if (active) {
+            setAuthErrorDetail({
+              code: 'auth/owner-only',
+              message: `Tài khoản ${cred.user.email || 'này'} không nằm trong danh sách được phép. Vui lòng dùng đúng tài khoản chủ sở hữu.`,
+            });
+          }
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        console.error('Firebase redirect auth error:', err);
+        const detail = buildAuthErrorDetail(err);
+        if (detail) setAuthErrorDetail(detail);
+      });
+    return () => {
+      active = false;
+    };
+  }, [buildAuthErrorDetail]);
 
   const loadManga = useCallback(
     async (slug: string, force = false): Promise<MangaInfo | null> => {
@@ -276,32 +381,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [user]);
 
+  const signInOwnerRedirect = useCallback(async () => {
+    setSigningIn(true);
+    setAuthErrorDetail(null);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err) {
+      console.error('Firebase redirect sign-in error:', err);
+      setAuthErrorDetail(buildAuthErrorDetail(err));
+      setSigningIn(false);
+    }
+  }, [buildAuthErrorDetail]);
+
   const signInOwner = useCallback(async () => {
     setSigningIn(true);
-    setAuthError(null);
+    setAuthErrorDetail(null);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       const email = (cred.user.email ?? '').toLowerCase();
       if (email !== OWNER_EMAIL.toLowerCase() || !cred.user.emailVerified) {
         await signOut(auth);
-        setAuthError(
-          `Tài khoản ${cred.user.email || 'này'} không nằm trong danh sách được phép. Vui lòng dùng đúng tài khoản chủ sở hữu.`
-        );
+        setAuthErrorDetail({
+          code: 'auth/owner-only',
+          message: `Tài khoản ${cred.user.email || 'này'} không nằm trong danh sách được phép. Vui lòng dùng đúng tài khoản chủ sở hữu.`,
+        });
       }
     } catch (err) {
+      console.error('Firebase popup sign-in error:', err);
       const code =
         err && typeof err === 'object' && 'code' in err
           ? String((err as { code: string }).code)
           : '';
-      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        setAuthError(null);
-      } else {
-        setAuthError('Đăng nhập không thành công. Vui lòng thử lại.');
+
+      // Automatically fall back to redirect if popup is blocked on top-level external deployments
+      const isTopLevelWindow =
+        typeof window !== 'undefined' && window.self === window.top;
+      if (
+        isTopLevelWindow &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          console.error('Firebase redirect fallback error:', redirectErr);
+          setAuthErrorDetail(buildAuthErrorDetail(redirectErr));
+          return;
+        }
       }
+
+      setAuthErrorDetail(buildAuthErrorDetail(err));
     } finally {
       setSigningIn(false);
     }
-  }, []);
+  }, [buildAuthErrorDetail]);
 
   const signOutOwner = useCallback(async () => {
     await signOut(auth);
@@ -510,8 +644,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       authLoading,
       authError,
+      authErrorDetail,
       signingIn,
       signInOwner,
+      signInOwnerRedirect,
       signOutOwner,
       mangaCache,
       loadingSlugs,
@@ -539,8 +675,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       user,
       authLoading,
       authError,
+      authErrorDetail,
       signingIn,
       signInOwner,
+      signInOwnerRedirect,
       signOutOwner,
       mangaCache,
       loadingSlugs,
