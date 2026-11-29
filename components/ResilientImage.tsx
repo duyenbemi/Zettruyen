@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ImageOff, RotateCw } from 'lucide-react';
+import { isImagePreloaded } from '@/lib/image-preloader';
 
 interface ResilientImageProps {
   src: string;
@@ -31,13 +32,22 @@ export function ResilientImage({
   ].filter(Boolean);
 
   const [candidateIdx, setCandidateIdx] = useState(0);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() =>
+    isImagePreloaded(candidates[0] ?? '')
+  );
   const [retryCount, setRetryCount] = useState(0);
 
   const activeSrc = candidates[candidateIdx];
   const failed = !activeSrc;
 
+  const imgRef = useCallback((el: HTMLImageElement | null) => {
+    if (el && el.complete && el.naturalWidth > 0) {
+      setLoaded(true);
+    }
+  }, []);
+
   const handleError = () => {
+    setLoaded(false);
     setCandidateIdx((idx) => idx + 1);
   };
 
@@ -86,6 +96,7 @@ export function ResilientImage({
         </div>
       )}
       <img
+        ref={imgRef}
         key={`${activeSrc}-${retryCount}`}
         src={activeSrc}
         alt={alt}

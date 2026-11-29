@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from './AppProvider';
 import { ResilientImage } from './ResilientImage';
+import { preloadNextImages, preloadPageImage } from '@/lib/image-preloader';
 import type {
   ChapterPagesResponse,
   ImageWidthMode,
@@ -368,13 +369,28 @@ export function ChapterReader({
     syncReadingProgress,
   ]);
 
-  // Preload next chapter metadata when user reaches 70% of current chapter
+  // Preload the next 3 images in the current chapter for seamless reading
+  useEffect(() => {
+    if (resolvedPages.length === 0) return;
+    preloadNextImages(resolvedPages, currentPage, 3);
+  }, [resolvedPages, currentPage]);
+
+  // Preload next chapter metadata & warm its first 3 images at >= 70% progress
   useEffect(() => {
     if (!nextChapter || resolvedPages.length === 0) return;
     const progress = (currentPage + 1) / resolvedPages.length;
     const nextNum = nextChapter.chapterNum;
     if (progress >= 0.7 && preloadedNextRef.current !== nextNum) {
       preloadedNextRef.current = nextNum;
+
+      const mirroredNext = getMirroredPageUrls(mangaSlug, nextNum);
+      if (mirroredNext && mirroredNext.length > 0) {
+        mirroredNext.slice(0, 3).forEach((url) => {
+          void preloadPageImage({ primaryUrl: url });
+        });
+        return;
+      }
+
       const nextKey = `${mangaSlug}::${nextNum}`;
       if (!chapterClientCache.has(nextKey)) {
         fetch(`/api/manga/${encodeURIComponent(mangaSlug)}/chapter/${nextNum}`)
@@ -382,6 +398,12 @@ export function ChapterReader({
           .then((json: ChapterPagesResponse | null) => {
             if (json && json.pages.length > 0) {
               chapterClientCache.set(nextKey, json);
+              json.pages.slice(0, 3).forEach((p) => {
+                void preloadPageImage({
+                  primaryUrl: p.url,
+                  proxyUrl: p.proxyUrl,
+                });
+              });
             }
           })
           .catch(() => {
@@ -389,7 +411,7 @@ export function ChapterReader({
           });
       }
     }
-  }, [nextChapter, resolvedPages.length, currentPage, mangaSlug]);
+  }, [nextChapter, resolvedPages.length, currentPage, mangaSlug, getMirroredPageUrls]);
 
   const existingBookmark = bookmarksByChapter.get(chapterNum) ?? null;
 
@@ -756,12 +778,17 @@ export function ChapterReader({
                   className="w-full"
                 >
                   <ResilientImage
+                    key={`${mangaSlug}-${chapterNum}-${page.index}-${page.source}`}
                     src={page.primaryUrl}
                     fallbackSrc={page.fallbackUrl}
                     proxySrc={page.proxyUrl}
                     alt={`${chapterName} - Trang ${idx + 1}`}
                     loading={
-                      idx < 3 || Math.abs(idx - initialPage) <= 2 ? 'eager' : 'lazy'
+                      idx < 3 ||
+                      (idx >= currentPage && idx <= currentPage + 3) ||
+                      Math.abs(idx - initialPage) <= 2
+                        ? 'eager'
+                        : 'lazy'
                     }
                     pageLabel={`Trang ${idx + 1} / ${resolvedPages.length}`}
                     aspectFallbackClass="min-h-[420px] sm:min-h-[600px]"

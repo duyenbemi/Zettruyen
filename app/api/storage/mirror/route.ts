@@ -5,6 +5,7 @@ import {
   uploadImageFromCdnToAppwrite,
   verifyOwnerRequest,
 } from '@/lib/appwrite';
+import { recordManifestEntry } from '@/lib/appwrite-manifest-store';
 import { getChapterPages, getMangaInfo, isValidMangaSlug } from '@/lib/zettruyen';
 
 const CONCURRENCY = 4;
@@ -79,6 +80,15 @@ export async function POST(request: Request) {
         cfg,
       });
 
+      await recordManifestEntry({
+        endpoint: cfg.endpoint,
+        bucketId: cfg.bucketId,
+        projectId: cfg.projectId,
+        slug,
+        chapterNum: -1,
+        fileIds: [uploaded.fileId],
+      });
+
       return NextResponse.json({
         slug,
         chapterNum: -1,
@@ -122,13 +132,24 @@ export async function POST(request: Request) {
     const uploadedCount = uploadedPages.filter((p) => !p.skippedExisting).length;
     const skippedCount = uploadedPages.length - uploadedCount;
 
+    const fileIds = uploadedPages.map((p) => p.fileId);
+
+    await recordManifestEntry({
+      endpoint: cfg.endpoint,
+      bucketId: cfg.bucketId,
+      projectId: cfg.projectId,
+      slug,
+      chapterNum,
+      fileIds,
+    });
+
     return NextResponse.json({
       slug,
       chapterNum,
       bucketId: cfg.bucketId,
       projectId: cfg.projectId,
       endpoint: cfg.endpoint,
-      fileIds: uploadedPages.map((p) => p.fileId),
+      fileIds,
       publicUrls: uploadedPages.map((p) => p.publicUrl),
       uploadedCount,
       skippedCount,

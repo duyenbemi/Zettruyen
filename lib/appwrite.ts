@@ -42,6 +42,7 @@ export function getAppwriteStatus(): AppwriteStatusResponse {
     configured: Boolean(cfg.apiKey && cfg.projectId && cfg.bucketId),
     hasApiKey: Boolean(cfg.apiKey),
     hasProjectId: Boolean(cfg.projectId),
+    projectId: cfg.projectId,
     bucketId: cfg.bucketId,
     bucketName: cfg.bucketName,
     endpoint: cfg.endpoint,

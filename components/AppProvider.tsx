@@ -41,6 +41,22 @@ import {
   type ReadingHistoryRecord,
   type ThemeMode,
 } from '@/lib/types';
+import appwriteManifestJson from '@/lib/appwrite-manifest.json';
+
+interface BundledAppwriteManifest {
+  endpoint: string;
+  bucketId: string;
+  projectId: string;
+  mangas: Record<
+    string,
+    {
+      coverFileId?: string;
+      chapters?: Record<string, string[]>;
+    }
+  >;
+}
+
+const bundledManifest = appwriteManifestJson as BundledAppwriteManifest;
 
 interface AppContextValue {
   user: User | null;
@@ -413,13 +429,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const getMirroredCoverUrl = useCallback(
     (slug: string): string | null => {
       const rec = mirroredLookup.get(`${slug}::-1`);
-      if (!rec || rec.fileIds.length === 0) return null;
-      return buildAppwritePublicUrl(
-        rec.endpoint,
-        rec.bucketId,
-        rec.fileIds[0],
-        rec.projectId
-      );
+      if (rec && rec.fileIds.length > 0) {
+        return buildAppwritePublicUrl(
+          rec.endpoint,
+          rec.bucketId,
+          rec.fileIds[0],
+          rec.projectId
+        );
+      }
+      const bundledCoverId = bundledManifest.mangas?.[slug]?.coverFileId;
+      if (bundledCoverId && bundledManifest.projectId && bundledManifest.bucketId) {
+        return buildAppwritePublicUrl(
+          bundledManifest.endpoint,
+          bundledManifest.bucketId,
+          bundledCoverId,
+          bundledManifest.projectId
+        );
+      }
+      return null;
     },
     [mirroredLookup]
   );
@@ -427,10 +454,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const getMirroredPageUrls = useCallback(
     (slug: string, chapterNum: number): string[] | null => {
       const rec = mirroredLookup.get(`${slug}::${chapterNum}`);
-      if (!rec || rec.fileIds.length === 0) return null;
-      return rec.fileIds.map((fileId) =>
-        buildAppwritePublicUrl(rec.endpoint, rec.bucketId, fileId, rec.projectId)
-      );
+      if (rec && rec.fileIds.length > 0) {
+        return rec.fileIds.map((fileId) =>
+          buildAppwritePublicUrl(rec.endpoint, rec.bucketId, fileId, rec.projectId)
+        );
+      }
+      const bundledIds =
+        bundledManifest.mangas?.[slug]?.chapters?.[String(chapterNum)];
+      if (
+        Array.isArray(bundledIds) &&
+        bundledIds.length > 0 &&
+        bundledManifest.projectId &&
+        bundledManifest.bucketId
+      ) {
+        return bundledIds.map((fileId) =>
+          buildAppwritePublicUrl(
+            bundledManifest.endpoint,
+            bundledManifest.bucketId,
+            fileId,
+            bundledManifest.projectId
+          )
+        );
+      }
+      return null;
     },
     [mirroredLookup]
   );
@@ -441,6 +487,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       for (const m of mirroredChapters) {
         if (m.mangaSlug === slug && m.chapterNum >= 0) {
           set.add(m.chapterNum);
+        }
+      }
+      const bundledChapters = bundledManifest.mangas?.[slug]?.chapters;
+      if (bundledChapters && bundledManifest.projectId) {
+        for (const [chKey, ids] of Object.entries(bundledChapters)) {
+          if (Array.isArray(ids) && ids.length > 0) {
+            const num = Number(chKey);
+            if (Number.isFinite(num) && num >= 0) set.add(num);
+          }
         }
       }
       return set;

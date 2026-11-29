@@ -293,6 +293,11 @@ export function StorageSyncView() {
               <Check className="w-4 h-4" />
               Sẵn sàng ghi ảnh
             </span>
+          ) : status?.hasProjectId ? (
+            <span className="text-xs font-medium text-emerald-400 flex items-center gap-1.5">
+              <Check className="w-4 h-4" />
+              Đang dùng CDN công khai (chỉ đọc)
+            </span>
           ) : (
             <span className="text-xs font-medium text-amber-400 flex items-center gap-1.5">
               <AlertCircle className="w-4 h-4" />

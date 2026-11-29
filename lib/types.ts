@@ -125,6 +125,7 @@ export interface AppwriteStatusResponse {
   configured: boolean;
   hasApiKey: boolean;
   hasProjectId: boolean;
+  projectId: string;
   bucketId: string;
   bucketName: string;
   endpoint: string;
