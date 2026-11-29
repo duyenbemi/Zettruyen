@@ -19,7 +19,13 @@ import {
 } from 'lucide-react';
 import { useApp } from './AppProvider';
 import { ResilientImage } from './ResilientImage';
-import { preloadNextImages, preloadPageImage } from '@/lib/image-preloader';
+import {
+  beginChapterPreloadSession,
+  initPreloaderEnvironment,
+  scheduleCurrentChapterPreload,
+  scheduleNextChapterPreload,
+  type PreloadablePage,
+} from '@/lib/image-preloader';
 import type {
   ChapterPagesResponse,
   ImageWidthMode,
@@ -36,6 +42,43 @@ interface ChapterReaderProps {
 }
 
 const chapterClientCache = new Map<string, ChapterPagesResponse>();
+const chapterMetaInFlight = new Map<string, Promise<ChapterPagesResponse | null>>();
+
+/**
+ * Decoupled chapter metadata/page-list fetcher.
+ * Fetches only the lightweight JSON list without touching the DOM or downloading images.
+ */
+function fetchChapterPageList(
+  mangaSlug: string,
+  chapterNum: number
+): Promise<ChapterPagesResponse | null> {
+  const key = `${mangaSlug}::${chapterNum}`;
+  const cached = chapterClientCache.get(key);
+  if (cached) return Promise.resolve(cached);
+
+  const inFlight = chapterMetaInFlight.get(key);
+  if (inFlight) return inFlight;
+
+  const promise = fetch(
+    `/api/manga/${encodeURIComponent(mangaSlug)}/chapter/${encodeURIComponent(String(chapterNum))}`
+  )
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const json = (await res.json()) as ChapterPagesResponse;
+      if (json && Array.isArray(json.pages) && json.pages.length > 0) {
+        chapterClientCache.set(key, json);
+        return json;
+      }
+      return null;
+    })
+    .catch(() => null)
+    .finally(() => {
+      chapterMetaInFlight.delete(key);
+    });
+
+  chapterMetaInFlight.set(key, promise);
+  return promise;
+}
 
 const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
   { id: 'dark', label: 'Tối dịu' },
@@ -102,7 +145,10 @@ export function ChapterReader({
     chapterNum: -1,
     pageIndex: -1,
   });
-  const preloadedNextRef = useRef<number | null>(null);
+  const nextChapterPagesRef = useRef<{
+    chapterNum: number;
+    pages: PreloadablePage[];
+  } | null>(null);
 
   const bookmarksByChapter = useMemo(
     () => getBookmarksForSlug(mangaSlug),
@@ -369,48 +415,73 @@ export function ChapterReader({
     syncReadingProgress,
   ]);
 
-  // Preload the next 3 images in the current chapter for seamless reading
+  // Start a clean preload session for this chapter so stale lower-priority work yields immediately
+  useEffect(() => {
+    initPreloaderEnvironment();
+    beginChapterPreloadSession(`${mangaSlug}::${chapterNum}`);
+    nextChapterPagesRef.current = null;
+  }, [mangaSlug, chapterNum]);
+
+  // Adaptive priority preloading: 15-20 immediate pages + background vertical/short chapter warming
   useEffect(() => {
     if (resolvedPages.length === 0) return;
-    preloadNextImages(resolvedPages, currentPage, 3);
-  }, [resolvedPages, currentPage]);
+    scheduleCurrentChapterPreload({
+      pages: resolvedPages,
+      currentIndex: currentPage,
+      readingMode: preferences.readingMode,
+    });
+  }, [resolvedPages, currentPage, preferences.readingMode]);
 
-  // Preload next chapter metadata & warm its first 3 images at >= 70% progress
+  // Decoupled next-chapter metadata fetch at >= 60%, progressive image preload at 60%-90%, full idle preload at >= 90%
   useEffect(() => {
     if (!nextChapter || resolvedPages.length === 0) return;
     const progress = (currentPage + 1) / resolvedPages.length;
+    if (progress < 0.6) return;
+
     const nextNum = nextChapter.chapterNum;
-    if (progress >= 0.7 && preloadedNextRef.current !== nextNum) {
-      preloadedNextRef.current = nextNum;
+    let cancelled = false;
 
-      const mirroredNext = getMirroredPageUrls(mangaSlug, nextNum);
-      if (mirroredNext && mirroredNext.length > 0) {
-        mirroredNext.slice(0, 3).forEach((url) => {
-          void preloadPageImage({ primaryUrl: url });
-        });
-        return;
-      }
+    const triggerNextChapterImages = (nextPages: PreloadablePage[]) => {
+      if (cancelled || nextPages.length === 0) return;
+      nextChapterPagesRef.current = { chapterNum: nextNum, pages: nextPages };
+      scheduleNextChapterPreload({ pages: nextPages, progress });
+    };
 
-      const nextKey = `${mangaSlug}::${nextNum}`;
-      if (!chapterClientCache.has(nextKey)) {
-        fetch(`/api/manga/${encodeURIComponent(mangaSlug)}/chapter/${nextNum}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .then((json: ChapterPagesResponse | null) => {
-            if (json && json.pages.length > 0) {
-              chapterClientCache.set(nextKey, json);
-              json.pages.slice(0, 3).forEach((p) => {
-                void preloadPageImage({
-                  primaryUrl: p.url,
-                  proxyUrl: p.proxyUrl,
-                });
-              });
-            }
-          })
-          .catch(() => {
-            // silent prefetch failure
-          });
-      }
+    // Fast path: already resolved for this next chapter
+    if (
+      nextChapterPagesRef.current &&
+      nextChapterPagesRef.current.chapterNum === nextNum
+    ) {
+      triggerNextChapterImages(nextChapterPagesRef.current.pages);
+      return;
     }
+
+    // Fast path: next chapter is already mirrored on public Appwrite CDN (zero metadata fetch needed!)
+    const mirroredNext = getMirroredPageUrls(mangaSlug, nextNum);
+    if (mirroredNext && mirroredNext.length > 0) {
+      const cachedOrigin = chapterClientCache.get(`${mangaSlug}::${nextNum}`);
+      const nextPages: PreloadablePage[] = mirroredNext.map((url, idx) => ({
+        primaryUrl: url,
+        fallbackUrl: cachedOrigin?.pages[idx]?.url,
+        proxyUrl: cachedOrigin?.pages[idx]?.proxyUrl,
+      }));
+      triggerNextChapterImages(nextPages);
+      return;
+    }
+
+    // Decoupled lightweight metadata fetch first, then progressive image preload
+    void fetchChapterPageList(mangaSlug, nextNum).then((json) => {
+      if (cancelled || !json || json.pages.length === 0) return;
+      const nextPages: PreloadablePage[] = json.pages.map((p) => ({
+        primaryUrl: p.url,
+        proxyUrl: p.proxyUrl,
+      }));
+      triggerNextChapterImages(nextPages);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [nextChapter, resolvedPages.length, currentPage, mangaSlug, getMirroredPageUrls]);
 
   const existingBookmark = bookmarksByChapter.get(chapterNum) ?? null;
@@ -784,11 +855,14 @@ export function ChapterReader({
                     proxySrc={page.proxyUrl}
                     alt={`${chapterName} - Trang ${idx + 1}`}
                     loading={
-                      idx < 3 ||
-                      (idx >= currentPage && idx <= currentPage + 3) ||
-                      Math.abs(idx - initialPage) <= 2
+                      idx < 4 ||
+                      (idx >= currentPage - 1 && idx <= currentPage + 6) ||
+                      Math.abs(idx - initialPage) <= 3
                         ? 'eager'
                         : 'lazy'
+                    }
+                    fetchPriority={
+                      idx >= currentPage && idx <= currentPage + 2 ? 'high' : 'auto'
                     }
                     pageLabel={`Trang ${idx + 1} / ${resolvedPages.length}`}
                     aspectFallbackClass="min-h-[420px] sm:min-h-[600px]"
@@ -861,12 +935,13 @@ export function ChapterReader({
             className={`w-full ${widthClass} mx-auto flex-1 flex flex-col items-center justify-center px-0 sm:px-4`}
           >
             <ResilientImage
-              key={`${mangaSlug}-${chapterNum}-paged-${currentPage}`}
+              key={`${mangaSlug}-${chapterNum}-paged-${currentPage}-${resolvedPages[currentPage].source}`}
               src={resolvedPages[currentPage].primaryUrl}
               fallbackSrc={resolvedPages[currentPage].fallbackUrl}
               proxySrc={resolvedPages[currentPage].proxyUrl}
               alt={`${chapterName} - Trang ${currentPage + 1}`}
               loading="eager"
+              fetchPriority="high"
               pageLabel={`Trang ${currentPage + 1} / ${resolvedPages.length}`}
               aspectFallbackClass="min-h-[65dvh]"
               className="w-full h-auto max-h-[84dvh] object-contain block mx-auto"

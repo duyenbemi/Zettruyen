@@ -2,7 +2,7 @@
 
 import React, { useCallback, useState } from 'react';
 import { ImageOff, RotateCw } from 'lucide-react';
-import { isImagePreloaded } from '@/lib/image-preloader';
+import { getPreloadedWinningUrl, isImagePreloaded } from '@/lib/image-preloader';
 
 interface ResilientImageProps {
   src: string;
@@ -11,6 +11,7 @@ interface ResilientImageProps {
   alt: string;
   className?: string;
   loading?: 'eager' | 'lazy';
+  fetchPriority?: 'high' | 'low' | 'auto';
   pageLabel?: string;
   aspectFallbackClass?: string;
 }
@@ -22,6 +23,7 @@ export function ResilientImage({
   alt,
   className = '',
   loading = 'lazy',
+  fetchPriority = 'auto',
   pageLabel,
   aspectFallbackClass = 'min-h-[320px]',
 }: ResilientImageProps) {
@@ -31,10 +33,18 @@ export function ResilientImage({
     ...(proxySrc ? [proxySrc] : []),
   ].filter(Boolean);
 
-  const [candidateIdx, setCandidateIdx] = useState(0);
-  const [loaded, setLoaded] = useState(() =>
-    isImagePreloaded(candidates[0] ?? '')
-  );
+  const [candidateIdx, setCandidateIdx] = useState(() => {
+    const winning = getPreloadedWinningUrl(src);
+    if (winning) {
+      const idx = candidates.indexOf(winning);
+      if (idx >= 0) return idx;
+    }
+    return 0;
+  });
+  const [loaded, setLoaded] = useState(() => {
+    const winning = getPreloadedWinningUrl(src);
+    return Boolean(winning) || isImagePreloaded(candidates[0] ?? '');
+  });
   const [retryCount, setRetryCount] = useState(0);
 
   const activeSrc = candidates[candidateIdx];
@@ -101,6 +111,7 @@ export function ResilientImage({
         src={activeSrc}
         alt={alt}
         loading={loading}
+        fetchPriority={fetchPriority}
         decoding="async"
         referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)}
