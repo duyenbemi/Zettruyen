@@ -1,12 +1,10 @@
 'use client';
 
 import React from 'react';
+import Link from 'next/link';
 import { BookOpen, Clock, Trash2 } from 'lucide-react';
+import { getChapterHref, getMangaHref } from '@/lib/types';
 import { useApp } from './AppProvider';
-
-interface HistoryViewProps {
-  onOpenChapter: (slug: string, chapterNum: number, initialPage?: number) => void;
-}
 
 function formatRelativeTime(ms: number): string {
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
@@ -24,7 +22,7 @@ function formatRelativeTime(ms: number): string {
   });
 }
 
-export function HistoryView({ onOpenChapter }: HistoryViewProps) {
+export function HistoryView() {
   const { history, chapterReads, deleteHistoryEntry } = useApp();
   const latest = history[0] ?? null;
 
@@ -52,7 +50,13 @@ export function HistoryView({ onOpenChapter }: HistoryViewProps) {
               Đọc gần nhất · {formatRelativeTime(latest.updatedAtMs)}
             </p>
             <h2 className="font-editorial text-xl font-semibold text-[var(--text-primary)] truncate">
-              {latest.mangaTitle} — {latest.lastChapterName}
+              <Link
+                href={getMangaHref(latest.mangaSlug)}
+                className="hover:text-[var(--accent)] transition-colors"
+              >
+                {latest.mangaTitle}
+              </Link>{' '}
+              — {latest.lastChapterName}
             </h2>
             <p className="font-mono-num text-xs sm:text-sm text-[var(--text-secondary)]">
               Trang {latest.lastPageIndex + 1}
@@ -60,20 +64,17 @@ export function HistoryView({ onOpenChapter }: HistoryViewProps) {
               {latest.progressPercent}% chương
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              onOpenChapter(
-                latest.mangaSlug,
-                latest.lastChapterNum,
-                latest.lastPageIndex
-              )
-            }
+          <Link
+            href={getChapterHref(
+              latest.mangaSlug,
+              latest.lastChapterNum,
+              latest.lastPageIndex
+            )}
             className="min-h-[46px] px-5 py-2.5 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold flex items-center justify-center gap-2 hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <BookOpen className="w-4 h-4" />
             Đọc tiếp ngay
-          </button>
+          </Link>
         </section>
       )}
 
@@ -95,16 +96,13 @@ export function HistoryView({ onOpenChapter }: HistoryViewProps) {
               key={item.id}
               className="p-4 sm:p-5 flex items-center justify-between gap-4 hover:bg-[var(--bg-surface-subtle)]/40 transition-colors"
             >
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenChapter(
-                    item.mangaSlug,
-                    item.chapterNum,
-                    item.completed ? 0 : item.lastPageIndex
-                  )
-                }
-                className="min-w-0 flex-1 text-left space-y-2 cursor-pointer"
+              <Link
+                href={getChapterHref(
+                  item.mangaSlug,
+                  item.chapterNum,
+                  item.completed ? 0 : item.lastPageIndex
+                )}
+                className="min-w-0 flex-1 text-left space-y-2 cursor-pointer block"
               >
                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                   <span className="text-sm sm:text-base font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors">
@@ -137,7 +135,7 @@ export function HistoryView({ onOpenChapter }: HistoryViewProps) {
                 <p className="font-mono-num text-xs text-[var(--text-muted)]">
                   {formatRelativeTime(item.updatedAtMs)}
                 </p>
-              </button>
+              </Link>
 
               <button
                 type="button"

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   BookOpen,
   ChevronRight,
@@ -14,19 +15,17 @@ import { useApp } from './AppProvider';
 import { ResilientImage } from './ResilientImage';
 import {
   FEATURED_MANGA_SLUG,
+  getChapterHref,
+  getMangaHref,
   type CatalogMangaItem,
   type CatalogPageResponse,
 } from '@/lib/types';
 
 interface HomeCatalogViewProps {
-  onOpenManga: (slug: string) => void;
-  onOpenChapter: (slug: string, chapterNum: number, initialPage?: number) => void;
   onOpenStorageTab: () => void;
 }
 
 export function HomeCatalogView({
-  onOpenManga,
-  onOpenChapter,
   onOpenStorageTab,
 }: HomeCatalogViewProps) {
   const {
@@ -280,10 +279,9 @@ export function HomeCatalogView({
               {(searchResults ?? []).map((item) => {
                 const mirroredCover = getMirroredCoverUrl(item.slug);
                 return (
-                  <button
+                  <Link
                     key={item.slug}
-                    type="button"
-                    onClick={() => onOpenManga(item.slug)}
+                    href={getMangaHref(item.slug)}
                     className="group text-left flex flex-col gap-2.5 cursor-pointer"
                   >
                     <div className="w-full rounded-xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
@@ -305,7 +303,7 @@ export function HomeCatalogView({
                         {item.genres.length > 0 ? ` · ${item.genres[0]}` : ''}
                       </p>
                     </div>
-                  </button>
+                  </Link>
                 );
               })}
             </div>
@@ -319,9 +317,8 @@ export function HomeCatalogView({
             className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-5 sm:p-7"
           >
             <div className="grid grid-cols-1 md:grid-cols-[176px_1fr] gap-6 items-center">
-              <button
-                type="button"
-                onClick={() => onOpenManga(FEATURED_MANGA_SLUG)}
+              <Link
+                href={getMangaHref(FEATURED_MANGA_SLUG)}
                 className="mx-auto md:mx-0 w-40 md:w-full rounded-xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-canvas)] cursor-pointer block"
               >
                 <ResilientImage
@@ -337,7 +334,7 @@ export function HomeCatalogView({
                   aspectFallbackClass="aspect-[3/4]"
                   className="w-full aspect-[3/4] object-cover block hover:scale-[1.02] transition-transform duration-200"
                 />
-              </button>
+              </Link>
 
               <div className="space-y-4 min-w-0">
                 <div className="space-y-2">
@@ -347,13 +344,12 @@ export function HomeCatalogView({
                       ? `Đã lưu ${featuredMirroredCount}/${featuredManga?.totalChapters ?? 321} chương trên Appwrite`
                       : 'Sẵn sàng đồng bộ lên Appwrite zimg'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => onOpenManga(FEATURED_MANGA_SLUG)}
-                    className="font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-left text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
+                  <Link
+                    href={getMangaHref(FEATURED_MANGA_SLUG)}
+                    className="inline-block font-editorial text-2xl sm:text-3xl font-semibold tracking-tight text-left text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors cursor-pointer"
                   >
                     {featuredManga?.title ?? 'Thiên Đạo Đồ Thư Quán'}
-                  </button>
+                  </Link>
                   <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
                     {(featuredManga?.genres ?? ['Action', 'Manhua', 'Mystery', 'Truyện Màu']).join(' · ')}{' '}
                     <span className="text-[var(--text-muted)]">/</span>{' '}
@@ -370,41 +366,36 @@ export function HomeCatalogView({
 
                 <div className="flex flex-wrap items-center gap-2.5 pt-1">
                   {featuredHistory ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenChapter(
-                          FEATURED_MANGA_SLUG,
-                          featuredHistory.lastChapterNum,
-                          featuredHistory.lastPageIndex
-                        )
-                      }
+                    <Link
+                      href={getChapterHref(
+                        FEATURED_MANGA_SLUG,
+                        featuredHistory.lastChapterNum,
+                        featuredHistory.lastPageIndex
+                      )}
                       className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold flex items-center gap-2 hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <BookOpen className="w-4 h-4" />
                       <span>
                         Đọc tiếp Chương {featuredHistory.lastChapterNum}
                       </span>
-                    </button>
+                    </Link>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => onOpenChapter(FEATURED_MANGA_SLUG, 1, 0)}
+                    <Link
+                      href={getChapterHref(FEATURED_MANGA_SLUG, 1, 0)}
                       className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold flex items-center gap-2 hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
                     >
                       <BookOpen className="w-4 h-4" />
                       <span>Đọc Chương 1</span>
-                    </button>
+                    </Link>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenManga(FEATURED_MANGA_SLUG)}
+                  <Link
+                    href={getMangaHref(FEATURED_MANGA_SLUG)}
                     className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent)] flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <span>Danh sách chương</span>
                     <ChevronRight className="w-4 h-4" />
-                  </button>
+                  </Link>
 
                   {isOwner && (
                     <button
@@ -431,16 +422,13 @@ export function HomeCatalogView({
                 {history.slice(0, 3).map((item) => {
                   const mirroredCover = getMirroredCoverUrl(item.mangaSlug);
                   return (
-                    <button
+                    <Link
                       key={item.id}
-                      type="button"
-                      onClick={() =>
-                        onOpenChapter(
-                          item.mangaSlug,
-                          item.lastChapterNum,
-                          item.lastPageIndex
-                        )
-                      }
+                      href={getChapterHref(
+                        item.mangaSlug,
+                        item.lastChapterNum,
+                        item.lastPageIndex
+                      )}
                       className="flex items-center gap-3.5 p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--accent)]/70 transition-colors text-left cursor-pointer"
                     >
                       <div className="w-12 h-16 rounded-lg overflow-hidden border border-[var(--border-hairline)] shrink-0 bg-[var(--bg-canvas)]">
@@ -469,7 +457,7 @@ export function HomeCatalogView({
                           />
                         </div>
                       </div>
-                    </button>
+                    </Link>
                   );
                 })}
               </div>
@@ -525,10 +513,9 @@ export function HomeCatalogView({
                     const mirroredCover = getMirroredCoverUrl(item.slug);
                     const mirroredChCount = getMirroredChaptersSet(item.slug).size;
                     return (
-                      <button
+                      <Link
                         key={item.slug}
-                        type="button"
-                        onClick={() => onOpenManga(item.slug)}
+                        href={getMangaHref(item.slug)}
                         className="group text-left flex flex-col gap-2.5 cursor-pointer"
                       >
                         <div className="w-full rounded-xl overflow-hidden border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
@@ -550,7 +537,7 @@ export function HomeCatalogView({
                             {mirroredChCount > 0 ? ` · CDN riêng` : ''}
                           </p>
                         </div>
-                      </button>
+                      </Link>
                     );
                   })}
                 </div>

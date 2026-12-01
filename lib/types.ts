@@ -221,3 +221,16 @@ export function buildAppwritePublicUrl(
   const cleanEndpoint = endpoint.replace(/\/+$/, '');
   return `${cleanEndpoint}/storage/buckets/${encodeURIComponent(bucketId)}/files/${encodeURIComponent(fileId)}/view?project=${encodeURIComponent(projectId)}`;
 }
+
+export function getMangaHref(slug: string): string {
+  return `/truyen/${encodeURIComponent(slug)}`;
+}
+
+export function getChapterHref(
+  slug: string,
+  chapterNum: number,
+  initialPage = 0
+): string {
+  const query = initialPage > 0 ? `?page=${initialPage}` : '';
+  return `/read/${encodeURIComponent(slug)}/${chapterNum}${query}`;
+}

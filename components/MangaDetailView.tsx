@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   ArrowDownUp,
   ArrowLeft,
@@ -18,11 +19,14 @@ import {
 import { auth } from '@/lib/firebase';
 import { useApp } from './AppProvider';
 import { ResilientImage } from './ResilientImage';
-import type { BackgroundSyncJob, ChapterItem } from '@/lib/types';
+import {
+  getChapterHref,
+  type BackgroundSyncJob,
+  type ChapterItem,
+} from '@/lib/types';
 
 interface MangaDetailViewProps {
   slug: string;
-  onBackToHome: () => void;
   onOpenChapter: (slug: string, chapterNum: number, initialPage?: number) => void;
   onOpenStorageTab?: () => void;
 }
@@ -42,7 +46,6 @@ function formatShortDate(iso: string): string {
 
 export function MangaDetailView({
   slug,
-  onBackToHome,
   onOpenChapter,
   onOpenStorageTab,
 }: MangaDetailViewProps) {
@@ -312,13 +315,12 @@ export function MangaDetailView({
             <RefreshCw className="w-4 h-4" />
             Thử tải lại
           </button>
-          <button
-            type="button"
-            onClick={onBackToHome}
+          <Link
+            href="/"
             className="inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] text-sm text-[var(--text-secondary)] cursor-pointer"
           >
             Về trang chủ
-          </button>
+          </Link>
         </div>
       </div>
     );
@@ -358,14 +360,13 @@ export function MangaDetailView({
     <div className="space-y-8 sm:space-y-10">
       {/* Back Breadcrumb */}
       <div>
-        <button
-          type="button"
-          onClick={onBackToHome}
+        <Link
+          href="/"
           className="inline-flex items-center gap-2 min-h-[38px] text-xs sm:text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Quay lại thư viện</span>
-        </button>
+        </Link>
       </div>
 
       {/* Split Hero Section */}
@@ -451,15 +452,12 @@ export function MangaDetailView({
           {/* Primary Action Row */}
           <div className="flex flex-wrap items-center gap-3 pt-1">
             {latestHistory ? (
-              <button
-                type="button"
-                onClick={() =>
-                  onOpenChapter(
-                    slug,
-                    latestHistory.lastChapterNum,
-                    latestHistory.lastPageIndex
-                  )
-                }
+              <Link
+                href={getChapterHref(
+                  slug,
+                  latestHistory.lastChapterNum,
+                  latestHistory.lastPageIndex
+                )}
                 className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold flex items-center gap-2 hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <BookOpen className="w-4 h-4" />
@@ -469,27 +467,33 @@ export function MangaDetailView({
                     ? ` · Trang ${latestHistory.lastPageIndex + 1}`
                     : ''}
                 </span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={manga.chapters.length === 0}
-                onClick={() => onOpenChapter(slug, firstChapterNum, 0)}
-                className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold flex items-center gap-2 hover:bg-[var(--accent-hover)] disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer"
+              </Link>
+            ) : manga.chapters.length > 0 ? (
+              <Link
+                href={getChapterHref(slug, firstChapterNum, 0)}
+                className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold flex items-center gap-2 hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
               >
                 <BookOpen className="w-4 h-4" />
                 <span>Bắt đầu đọc Chương {firstChapterNum}</span>
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="min-h-[46px] px-6 py-2.5 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold flex items-center gap-2 opacity-45 whitespace-nowrap"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>Chưa có chương</span>
               </button>
             )}
 
             {manga.chapters.length > 0 && (
-              <button
-                type="button"
-                onClick={() => onOpenChapter(slug, manga.latestChapterNum, 0)}
-                className="min-h-[46px] px-5 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap cursor-pointer"
+              <Link
+                href={getChapterHref(slug, manga.latestChapterNum, 0)}
+                className="min-h-[46px] px-5 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-sm font-medium text-[var(--text-primary)] hover:border-[var(--accent)] transition-colors whitespace-nowrap cursor-pointer flex items-center"
               >
                 Mới nhất: Chương {manga.latestChapterNum}
-              </button>
+              </Link>
             )}
 
             {isOwner && (
@@ -675,16 +679,13 @@ export function MangaDetailView({
                 latestHistory?.lastChapterNum === ch.chapterNum;
 
               return (
-                <button
+                <Link
                   key={ch.chapterId}
-                  type="button"
-                  onClick={() =>
-                    onOpenChapter(
-                      slug,
-                      ch.chapterNum,
-                      readInfo && !readInfo.completed ? readInfo.lastPageIndex : 0
-                    )
-                  }
+                  href={getChapterHref(
+                    slug,
+                    ch.chapterNum,
+                    readInfo && !readInfo.completed ? readInfo.lastPageIndex : 0
+                  )}
                   className={`group text-left min-h-[58px] px-4 py-3 rounded-xl border transition-colors flex items-center justify-between gap-3 cursor-pointer ${
                     isLastRead
                       ? 'border-[var(--accent)]/60 bg-[var(--accent-soft)]'
@@ -745,7 +746,7 @@ export function MangaDetailView({
                       />
                     )}
                   </div>
-                </button>
+                </Link>
               );
             })}
           </div>

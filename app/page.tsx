@@ -1,7 +1,7 @@
 'use client';
 
 import React, { Suspense, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import { useApp } from '@/components/AppProvider';
 import { LoginView } from '@/components/LoginView';
 import { AppShell, type MainTab } from '@/components/AppShell';
@@ -14,7 +14,6 @@ const VALID_TABS: MainTab[] = ['explore', 'bookmarks', 'history', 'storage'];
 
 function HomeContent() {
   const { user, isOwner, authLoading } = useApp();
-  const router = useRouter();
   const searchParams = useSearchParams();
   const paramTab = searchParams.get('tab') as MainTab | null;
   const initialTab: MainTab =
@@ -39,34 +38,13 @@ function HomeContent() {
     return <LoginView />;
   }
 
-  const handleOpenManga = (slug: string) => {
-    router.push(`/truyen/${encodeURIComponent(slug)}`);
-  };
-
-  const handleOpenChapter = (
-    slug: string,
-    chapterNum: number,
-    initialPage = 0
-  ) => {
-    const query = initialPage > 0 ? `?page=${initialPage}` : '';
-    router.push(`/read/${encodeURIComponent(slug)}/${chapterNum}${query}`);
-  };
-
   return (
     <AppShell activeTab={effectiveTab} onSelectTab={setActiveTab}>
       {effectiveTab === 'explore' && (
-        <HomeCatalogView
-          onOpenManga={handleOpenManga}
-          onOpenChapter={handleOpenChapter}
-          onOpenStorageTab={() => setActiveTab('storage')}
-        />
+        <HomeCatalogView onOpenStorageTab={() => setActiveTab('storage')} />
       )}
-      {effectiveTab === 'bookmarks' && (
-        <BookmarksView onOpenChapter={handleOpenChapter} />
-      )}
-      {effectiveTab === 'history' && (
-        <HistoryView onOpenChapter={handleOpenChapter} />
-      )}
+      {effectiveTab === 'bookmarks' && <BookmarksView />}
+      {effectiveTab === 'history' && <HistoryView />}
       {effectiveTab === 'storage' && isOwner && <StorageSyncView />}
     </AppShell>
   );

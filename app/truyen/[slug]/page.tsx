@@ -36,7 +36,6 @@ export default function MangaDetailPage() {
     >
       <MangaDetailView
         slug={slug}
-        onBackToHome={() => router.push('/')}
         onOpenStorageTab={() => router.push('/?tab=storage')}
         onOpenChapter={(targetSlug, chapterNum, initialPage = 0) => {
           const query = initialPage > 0 ? `?page=${initialPage}` : '';

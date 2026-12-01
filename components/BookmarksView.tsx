@@ -1,12 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { Bookmark, BookOpen, Check, Pencil, Trash2, X } from 'lucide-react';
+import { getChapterHref, getMangaHref } from '@/lib/types';
 import { useApp } from './AppProvider';
-
-interface BookmarksViewProps {
-  onOpenChapter: (slug: string, chapterNum: number, initialPage?: number) => void;
-}
 
 function formatDateTime(ms: number): string {
   const d = new Date(ms);
@@ -19,7 +17,7 @@ function formatDateTime(ms: number): string {
   });
 }
 
-export function BookmarksView({ onOpenChapter }: BookmarksViewProps) {
+export function BookmarksView() {
   const { bookmarks, saveBookmark, deleteBookmark } = useApp();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState('');
@@ -88,15 +86,12 @@ export function BookmarksView({ onOpenChapter }: BookmarksViewProps) {
               >
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onOpenChapter(b.mangaSlug, b.chapterNum, b.pageIndex)
-                      }
+                    <Link
+                      href={getChapterHref(b.mangaSlug, b.chapterNum, b.pageIndex)}
                       className="text-base font-semibold text-[var(--text-primary)] hover:text-[var(--accent)] transition-colors text-left cursor-pointer"
                     >
                       {b.chapterName}
-                    </button>
+                    </Link>
                     <span aria-hidden="true" className="text-[var(--text-muted)]">
                       ·
                     </span>
@@ -107,7 +102,12 @@ export function BookmarksView({ onOpenChapter }: BookmarksViewProps) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-2 text-xs text-[var(--text-muted)]">
-                    <span>{b.mangaTitle}</span>
+                    <Link
+                      href={getMangaHref(b.mangaSlug)}
+                      className="hover:text-[var(--accent)] transition-colors"
+                    >
+                      {b.mangaTitle}
+                    </Link>
                     <span aria-hidden="true">·</span>
                     <span className="font-mono-num">
                       Lưu lúc {formatDateTime(b.updatedAtMs)}
@@ -153,16 +153,13 @@ export function BookmarksView({ onOpenChapter }: BookmarksViewProps) {
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onOpenChapter(b.mangaSlug, b.chapterNum, b.pageIndex)
-                    }
+                  <Link
+                    href={getChapterHref(b.mangaSlug, b.chapterNum, b.pageIndex)}
                     className="min-h-[42px] px-4 py-2 rounded-xl bg-[var(--accent)] text-[#111215] text-xs sm:text-sm font-semibold flex items-center gap-1.5 hover:bg-[var(--accent-hover)] transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <BookOpen className="w-4 h-4" />
                     Mở trang
-                  </button>
+                  </Link>
                   <button
                     type="button"
                     onClick={() => startEdit(b.id, b.note)}
