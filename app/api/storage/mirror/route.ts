@@ -8,7 +8,7 @@ import {
 import { recordManifestEntry } from '@/lib/appwrite-manifest-store';
 import { getChapterPages, getMangaInfo, isValidMangaSlug } from '@/lib/zettruyen';
 
-const CONCURRENCY = 4;
+const CONCURRENCY = 8;
 
 async function mapWithConcurrency<T, R>(
   items: T[],
@@ -129,10 +129,18 @@ export async function POST(request: Request) {
       }
     );
 
+    const fileIds = uploadedPages.map((p) => p.fileId).filter(Boolean);
+    if (fileIds.length === 0 || fileIds.length !== chapterData.pages.length) {
+      return NextResponse.json(
+        {
+          error: `Chỉ tải được ${fileIds.length}/${chapterData.pages.length} ảnh cho Chương ${chapterNum}. Vui lòng thử lại.`,
+        },
+        { status: 502 }
+      );
+    }
+
     const uploadedCount = uploadedPages.filter((p) => !p.skippedExisting).length;
     const skippedCount = uploadedPages.length - uploadedCount;
-
-    const fileIds = uploadedPages.map((p) => p.fileId);
 
     await recordManifestEntry({
       endpoint: cfg.endpoint,

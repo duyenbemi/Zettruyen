@@ -35,7 +35,7 @@ export function LoginView() {
           Không gian đọc truyện cá nhân
         </h1>
         <p className="text-sm text-[var(--text-secondary)] leading-relaxed mb-8">
-          Đăng nhập bằng tài khoản chủ sở hữu để đọc truyện với giao diện tối bảo vệ mắt,
+          Đăng nhập bằng tài khoản Google được cấp phép để đọc truyện với giao diện tối bảo vệ mắt,
           lưu vị trí trang và đồng bộ đánh dấu giữa điện thoại, máy tính bảng và laptop.
         </p>
 
@@ -112,7 +112,7 @@ export function LoginView() {
 
         <div className="mt-6 pt-6 border-t border-[var(--border-hairline)] flex items-center gap-2 text-xs text-[var(--text-muted)]">
           <Lock className="w-3.5 h-3.5 shrink-0" />
-          <span>Quyền truy cập riêng tư · Chỉ chủ sở hữu được phép đăng nhập</span>
+          <span>Quyền truy cập riêng tư · Dành cho chủ sở hữu và tài khoản được cấp phép</span>
         </div>
       </div>
     </main>

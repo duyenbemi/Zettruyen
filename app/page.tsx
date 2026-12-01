@@ -13,7 +13,7 @@ import { StorageSyncView } from '@/components/StorageSyncView';
 const VALID_TABS: MainTab[] = ['explore', 'bookmarks', 'history', 'storage'];
 
 function HomeContent() {
-  const { user, authLoading } = useApp();
+  const { user, isOwner, authLoading } = useApp();
   const router = useRouter();
   const searchParams = useSearchParams();
   const paramTab = searchParams.get('tab') as MainTab | null;
@@ -21,6 +21,8 @@ function HomeContent() {
     paramTab && VALID_TABS.includes(paramTab) ? paramTab : 'explore';
 
   const [activeTab, setActiveTab] = useState<MainTab>(initialTab);
+  const effectiveTab: MainTab =
+    activeTab === 'storage' && !isOwner ? 'explore' : activeTab;
 
   if (authLoading) {
     return (
@@ -51,21 +53,21 @@ function HomeContent() {
   };
 
   return (
-    <AppShell activeTab={activeTab} onSelectTab={setActiveTab}>
-      {activeTab === 'explore' && (
+    <AppShell activeTab={effectiveTab} onSelectTab={setActiveTab}>
+      {effectiveTab === 'explore' && (
         <HomeCatalogView
           onOpenManga={handleOpenManga}
           onOpenChapter={handleOpenChapter}
           onOpenStorageTab={() => setActiveTab('storage')}
         />
       )}
-      {activeTab === 'bookmarks' && (
+      {effectiveTab === 'bookmarks' && (
         <BookmarksView onOpenChapter={handleOpenChapter} />
       )}
-      {activeTab === 'history' && (
+      {effectiveTab === 'history' && (
         <HistoryView onOpenChapter={handleOpenChapter} />
       )}
-      {activeTab === 'storage' && <StorageSyncView />}
+      {effectiveTab === 'storage' && isOwner && <StorageSyncView />}
     </AppShell>
   );
 }

@@ -132,6 +132,68 @@ export interface AppwriteStatusResponse {
   missingFields: string[];
 }
 
+export interface AllowedUserRecord {
+  id: string; // normalized lowercase email
+  email: string;
+  role: 'reader';
+  note: string;
+  addedByUid: string;
+  addedByEmail: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export type BackgroundSyncJobStatus =
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export interface BackgroundSyncLogItem {
+  id: string;
+  label: string;
+  status: 'ok' | 'error';
+  detail: string;
+  timestamp: string;
+}
+
+export interface BackgroundSyncJob {
+  id: string;
+  slug: string;
+  mangaTitle: string;
+  status: BackgroundSyncJobStatus;
+  fromChapter: number | null;
+  toChapter: number | null;
+  skipMirrored: boolean;
+  includeCover: boolean;
+  totalTargets: number;
+  completedTargets: number;
+  failedTargets: number;
+  skippedTargets: number;
+  currentLabel: string | null;
+  error: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  updatedAt: string;
+  logs: BackgroundSyncLogItem[];
+}
+
+export interface AppwriteManifestSnapshot {
+  endpoint: string;
+  bucketId: string;
+  projectId: string;
+  updatedAt: string;
+  mangas: Record<
+    string,
+    {
+      coverFileId?: string;
+      chapters: Record<string, string[]>;
+    }
+  >;
+}
+
 export interface ReaderPreferences {
   theme: ThemeMode;
   readingMode: ReadingMode;

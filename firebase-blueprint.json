@@ -346,28 +346,158 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AllowedUser": {
+      "title": "AllowedUser",
+      "description": "Email allowlist record managed by the owner to grant reader access to additional Google accounts.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160,
+          "pattern": "^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$",
+          "description": "Normalized lowercase Google email address."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["reader"],
+          "description": "Granted role for the allowed account."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Optional display note for the owner."
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addedByEmail": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "email",
+        "role",
+        "note",
+        "addedByUid",
+        "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedMirror": {
+      "title": "SharedMirror",
+      "description": "Owner-published Appwrite CDN file IDs readable by all approved readers.",
+      "type": "object",
+      "properties": {
+        "mangaSlug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9-]+$"
+        },
+        "chapterNum": {
+          "type": "number"
+        },
+        "bucketId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "endpoint": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "fileIds": {
+          "type": "array"
+        },
+        "pageCount": {
+          "type": "number"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["members"]
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "mangaSlug",
+        "chapterNum",
+        "bucketId",
+        "projectId",
+        "endpoint",
+        "fileIds",
+        "pageCount",
+        "visibility",
+        "updatedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}/bookmarks/{bookmarkId}": {
       "schema": { "$ref": "#/entities/Bookmark" },
-      "description": "Owner's bookmarked chapters and page checkpoints."
+      "description": "Approved user's bookmarked chapters and page checkpoints."
     },
     "/users/{userId}/history/{historyId}": {
       "schema": { "$ref": "#/entities/ReadingHistory" },
-      "description": "Owner's latest reading checkpoint per manga."
+      "description": "Approved user's latest reading checkpoint per manga."
     },
     "/users/{userId}/chapterReads/{readId}": {
       "schema": { "$ref": "#/entities/ChapterRead" },
-      "description": "Owner's per-chapter reading log and completion state."
+      "description": "Approved user's per-chapter reading log and completion state."
     },
     "/users/{userId}/preferences/{prefId}": {
       "schema": { "$ref": "#/entities/ReaderPreference" },
-      "description": "Owner's synced reading theme and layout preferences."
+      "description": "Approved user's synced reading theme and layout preferences."
     },
     "/users/{userId}/mirroredChapters/{mirrorId}": {
       "schema": { "$ref": "#/entities/MirroredChapter" },
       "description": "Owner's Appwrite CDN mirrored chapter and cover file manifests."
+    },
+    "/allowedUsers/{emailId}": {
+      "schema": { "$ref": "#/entities/AllowedUser" },
+      "description": "Owner-managed email allowlist for additional reader accounts."
+    },
+    "/sharedMirrors/{mirrorId}": {
+      "schema": { "$ref": "#/entities/SharedMirror" },
+      "description": "Owner-published Appwrite CDN file IDs shared with approved readers."
     }
   }
 }

@@ -30,8 +30,15 @@ const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
 ];
 
 export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
-  const { user, preferences, setTheme, signOutOwner, bookmarks, chapterReads } =
-    useApp();
+  const {
+    user,
+    isOwner,
+    preferences,
+    setTheme,
+    signOutOwner,
+    bookmarks,
+    chapterReads,
+  } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -76,11 +83,15 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
       count: chapterReads.length,
       icon: <Clock className="w-5 h-5" />,
     },
-    {
-      id: 'storage',
-      label: 'Kho CDN',
-      icon: <HardDrive className="w-5 h-5" />,
-    },
+    ...(isOwner
+      ? [
+          {
+            id: 'storage' as MainTab,
+            label: 'Kho CDN',
+            icon: <HardDrive className="w-5 h-5" />,
+          },
+        ]
+      : []),
   ];
 
   const isDarkTheme = preferences.theme === 'dark' || preferences.theme === 'oled';
@@ -161,7 +172,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
                   </div>
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-[var(--text-primary)] truncate">
-                      {user?.displayName || 'Chủ sở hữu'}
+                      {user?.displayName || (isOwner ? 'Chủ sở hữu' : 'Thành viên')}
                     </p>
                     <p className="text-xs text-[var(--text-muted)] truncate">
                       {user?.email}
@@ -221,7 +232,7 @@ export function AppShell({ activeTab, onSelectTab, children }: AppShellProps) {
         aria-label="Thanh điều hướng di động"
         className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-14 border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)]/95 backdrop-blur-md"
       >
-        <div className="grid grid-cols-4 h-full">
+        <div className={`grid ${isOwner ? 'grid-cols-4' : 'grid-cols-3'} h-full`}>
           {navItems.map((item) => {
             const active = activeTab === item.id;
             return (

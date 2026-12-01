@@ -30,6 +30,7 @@ export function HomeCatalogView({
   onOpenStorageTab,
 }: HomeCatalogViewProps) {
   const {
+    isOwner,
     mangaCache,
     history,
     getMirroredCoverUrl,
@@ -405,14 +406,16 @@ export function HomeCatalogView({
                     <ChevronRight className="w-4 h-4" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={onOpenStorageTab}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <HardDrive className="w-4 h-4" />
-                    <span>Đồng bộ Appwrite</span>
-                  </button>
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={onOpenStorageTab}
+                      className="min-h-[44px] px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <HardDrive className="w-4 h-4" />
+                      <span>Đồng bộ Appwrite</span>
+                    </button>
+                  )}
                 </div>
               </div>
             </div>

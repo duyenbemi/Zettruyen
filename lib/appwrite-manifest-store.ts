@@ -18,7 +18,7 @@ export interface AppwriteManifestData {
 const MANIFEST_PATH = path.resolve(process.cwd(), 'lib/appwrite-manifest.json');
 let writeChain: Promise<void> = Promise.resolve();
 
-async function readManifestFile(): Promise<AppwriteManifestData> {
+export async function readManifestFile(): Promise<AppwriteManifestData> {
   try {
     const raw = await fs.readFile(MANIFEST_PATH, 'utf8');
     const parsed = JSON.parse(raw) as Partial<AppwriteManifestData>;

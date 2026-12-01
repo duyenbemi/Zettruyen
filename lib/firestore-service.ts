@@ -13,9 +13,10 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { db, handleFirestoreError, OperationType, OWNER_EMAIL } from './firebase';
 import {
   DEFAULT_PREFERENCES,
+  type AllowedUserRecord,
   type BookmarkRecord,
   type ChapterReadRecord,
   type MirroredChapterRecord,
@@ -529,4 +530,212 @@ export async function saveMirroredChapter(
     handleFirestoreError(error, OperationType.WRITE, docPath);
   }
 }
+
+const EMAIL_ID_REGEX = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+
+export function normalizeAllowedEmail(raw: string): string {
+  return String(raw ?? '').trim().toLowerCase();
+}
+
+export function isValidAllowedEmail(email: string): boolean {
+  const clean = normalizeAllowedEmail(email);
+  return clean.length >= 5 && clean.length <= 160 && EMAIL_ID_REGEX.test(clean);
+}
+
+export async function checkEmailAllowed(email: string): Promise<boolean> {
+  const emailId = normalizeAllowedEmail(email);
+  if (!isValidAllowedEmail(emailId)) return false;
+  if (emailId === OWNER_EMAIL.toLowerCase()) return true;
+
+  try {
+    const snap = await getDoc(doc(db, 'allowedUsers', emailId));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+export function subscribeAllowedUsers(
+  onData: (items: AllowedUserRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const colPath = 'allowedUsers';
+  const q = query(
+    collection(db, colPath),
+    where('addedByEmail', '==', OWNER_EMAIL.toLowerCase())
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: AllowedUserRecord[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            id: d.id,
+            email: String(data.email ?? d.id),
+            role: 'reader' as const,
+            note: String(data.note ?? ''),
+            addedByUid: String(data.addedByUid ?? ''),
+            addedByEmail: String(data.addedByEmail ?? ''),
+            createdAtMs: toMillis(data.createdAt),
+            updatedAtMs: toMillis(data.updatedAt),
+          };
+        })
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, colPath);
+      } catch (e) {
+        if (onError && e instanceof Error) onError(e);
+      }
+    }
+  );
+}
+
+export async function addAllowedUser(
+  ownerUid: string,
+  params: { email: string; note?: string }
+): Promise<void> {
+  const emailId = normalizeAllowedEmail(params.email);
+  if (!isValidAllowedEmail(emailId)) {
+    throw new Error('Địa chỉ email Google không hợp lệ.');
+  }
+  if (emailId === OWNER_EMAIL.toLowerCase()) {
+    throw new Error('Tài khoản chủ sở hữu mặc định đã có toàn quyền.');
+  }
+
+  const docPath = `allowedUsers/${emailId}`;
+  const ref = doc(db, docPath);
+  const note = truncate(params.note ?? '', 120);
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        note,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        email: emailId,
+        role: 'reader',
+        note,
+        addedByUid: sanitizeId(ownerUid),
+        addedByEmail: OWNER_EMAIL.toLowerCase(),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+
+export async function removeAllowedUser(email: string): Promise<void> {
+  const emailId = normalizeAllowedEmail(email);
+  if (!isValidAllowedEmail(emailId)) return;
+  const docPath = `allowedUsers/${emailId}`;
+  try {
+    await deleteDoc(doc(db, docPath));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}
+
+export function subscribeSharedMirrors(
+  onData: (items: MirroredChapterRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const colPath = 'sharedMirrors';
+  const q = query(
+    collection(db, colPath),
+    where('visibility', '==', 'members')
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: MirroredChapterRecord[] = snap.docs.map((d) => {
+        const data = d.data();
+        const rawIds = Array.isArray(data.fileIds) ? data.fileIds : [];
+        return {
+          id: d.id,
+          userId: String(data.updatedByUid ?? ''),
+          mangaSlug: String(data.mangaSlug ?? ''),
+          chapterNum: Number(data.chapterNum ?? 0),
+          bucketId: String(data.bucketId ?? ''),
+          projectId: String(data.projectId ?? ''),
+          endpoint: String(data.endpoint ?? ''),
+          fileIds: rawIds.map((x) => String(x)).slice(0, 250),
+          pageCount: Number(data.pageCount ?? rawIds.length),
+          createdAtMs: toMillis(data.createdAt),
+          updatedAtMs: toMillis(data.updatedAt),
+        };
+      });
+      onData(items);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, colPath);
+      } catch (e) {
+        if (onError && e instanceof Error) onError(e);
+      }
+    }
+  );
+}
+
+export async function saveSharedMirror(
+  ownerUid: string,
+  params: {
+    mangaSlug: string;
+    chapterNum: number;
+    bucketId: string;
+    projectId: string;
+    endpoint: string;
+    fileIds: string[];
+  }
+): Promise<void> {
+  const mangaSlug = sanitizeSlug(params.mangaSlug);
+  const chapterNum =
+    params.chapterNum < 0 ? -1 : clampChapterNum(params.chapterNum);
+  const docId = makeMirrorDocId(mangaSlug, chapterNum);
+  const docPath = `sharedMirrors/${docId}`;
+  const ref = doc(db, docPath);
+
+  const safeIds = params.fileIds
+    .map((id) => sanitizeId(id).slice(0, 64))
+    .filter(Boolean)
+    .slice(0, 250);
+
+  if (safeIds.length === 0) return;
+
+  const common = {
+    bucketId: sanitizeId(params.bucketId).slice(0, 64),
+    projectId: sanitizeId(params.projectId).slice(0, 64),
+    endpoint: truncate(params.endpoint.replace(/\/+$/, ''), 200),
+    fileIds: safeIds,
+    pageCount: clampNumber(safeIds.length, 0, 250),
+    updatedByUid: sanitizeId(ownerUid),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, common);
+    } else {
+      await setDoc(ref, {
+        mangaSlug,
+        chapterNum,
+        visibility: 'members',
+        ...common,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, docPath);
+  }
+}
+
 

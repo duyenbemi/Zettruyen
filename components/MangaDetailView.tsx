@@ -1,24 +1,30 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownUp,
   ArrowLeft,
   Bookmark,
   BookOpen,
   Check,
+  CloudUpload,
   HardDrive,
+  Loader2,
+  Pause,
   RefreshCw,
   Search,
+  X,
 } from 'lucide-react';
+import { auth } from '@/lib/firebase';
 import { useApp } from './AppProvider';
 import { ResilientImage } from './ResilientImage';
-import type { ChapterItem } from '@/lib/types';
+import type { BackgroundSyncJob, ChapterItem } from '@/lib/types';
 
 interface MangaDetailViewProps {
   slug: string;
   onBackToHome: () => void;
   onOpenChapter: (slug: string, chapterNum: number, initialPage?: number) => void;
+  onOpenStorageTab?: () => void;
 }
 
 type ChapterFilter = 'all' | 'unread' | 'read' | 'bookmarked';
@@ -38,8 +44,10 @@ export function MangaDetailView({
   slug,
   onBackToHome,
   onOpenChapter,
+  onOpenStorageTab,
 }: MangaDetailViewProps) {
   const {
+    isOwner,
     mangaCache,
     loadingSlugs,
     mangaErrors,
@@ -49,6 +57,8 @@ export function MangaDetailView({
     getBookmarksForSlug,
     getMirroredCoverUrl,
     getMirroredChaptersSet,
+    refreshLiveManifest,
+    syncMirrorsToCloud,
   } = useApp();
 
   const manga = mangaCache[slug] ?? null;
@@ -65,6 +75,17 @@ export function MangaDetailView({
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc'>('desc');
   const [filter, setFilter] = useState<ChapterFilter>('all');
   const [expandedDesc, setExpandedDesc] = useState(false);
+
+  // Owner background CDN sync modal & live status
+  const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncScope, setSyncScope] = useState<'all' | 'range'>('all');
+  const [syncFrom, setSyncFrom] = useState(1);
+  const [syncTo, setSyncTo] = useState(50);
+  const [syncSkipMirrored, setSyncSkipMirrored] = useState(true);
+  const [startingSync, setStartingSync] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState<string | null>(null);
+  const [activeJob, setActiveJob] = useState<BackgroundSyncJob | null>(null);
+  const prevJobStatusRef = useRef<string | null>(null);
 
   const chapterReadsMap = useMemo(
     () => getChapterReadsForSlug(slug),
@@ -84,6 +105,150 @@ export function MangaDetailView({
     () => history.find((h) => h.mangaSlug === slug) ?? null,
     [history, slug]
   );
+
+  // Fetch active background job for this manga (owner only)
+  const fetchJobStatus = useCallback(async () => {
+    if (!isOwner || !auth.currentUser) return;
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/storage/jobs', {
+        headers: { Authorization: `Bearer ${idToken}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as { jobs?: BackgroundSyncJob[] };
+      const match =
+        (data.jobs ?? []).find(
+          (j) =>
+            j.slug === slug && (j.status === 'running' || j.status === 'queued')
+        ) ??
+        (data.jobs ?? []).find((j) => j.slug === slug) ??
+        null;
+
+      const prevStatus = prevJobStatusRef.current;
+      prevJobStatusRef.current = match?.status ?? null;
+      setActiveJob(match);
+
+      if (
+        (prevStatus === 'running' || prevStatus === 'queued') &&
+        match &&
+        match.status !== 'running' &&
+        match.status !== 'queued'
+      ) {
+        await refreshLiveManifest();
+        void syncMirrorsToCloud();
+      }
+    } catch {
+      // ignore transient polling errors
+    }
+  }, [isOwner, slug, refreshLiveManifest, syncMirrorsToCloud]);
+
+  useEffect(() => {
+    if (!isOwner) return;
+    let cancelled = false;
+    const run = async () => {
+      if (!auth.currentUser) return;
+      try {
+        const idToken = await auth.currentUser.getIdToken();
+        const res = await fetch('/api/storage/jobs', {
+          headers: { Authorization: `Bearer ${idToken}` },
+          cache: 'no-store',
+        });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { jobs?: BackgroundSyncJob[] };
+        if (cancelled) return;
+        const match =
+          (data.jobs ?? []).find(
+            (j) =>
+              j.slug === slug && (j.status === 'running' || j.status === 'queued')
+          ) ??
+          (data.jobs ?? []).find((j) => j.slug === slug) ??
+          null;
+        prevJobStatusRef.current = match?.status ?? null;
+        setActiveJob(match);
+      } catch {
+        // ignore
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOwner, slug]);
+
+  const isJobActive =
+    activeJob?.status === 'running' || activeJob?.status === 'queued';
+
+  useEffect(() => {
+    if (!isOwner || !isJobActive) return;
+    const timer = setInterval(() => {
+      void fetchJobStatus();
+      void refreshLiveManifest();
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [isOwner, isJobActive, fetchJobStatus, refreshLiveManifest]);
+
+  const handleStartBackgroundSync = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner || !manga || !auth.currentUser || startingSync) return;
+    setStartingSync(true);
+    setSyncFeedback(null);
+
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/storage/jobs', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          slug,
+          mangaTitle: manga.title,
+          fromChapter: syncScope === 'range' ? syncFrom : null,
+          toChapter: syncScope === 'range' ? syncTo : null,
+          skipMirrored: syncSkipMirrored,
+          includeCover: true,
+          skipChapters: syncSkipMirrored ? Array.from(mirroredChaptersSet) : [],
+        }),
+      });
+
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        job?: BackgroundSyncJob;
+      };
+
+      if (!res.ok) {
+        throw new Error(body.error || `Không thể khởi chạy đồng bộ ngầm (HTTP ${res.status}).`);
+      }
+
+      if (body.job) {
+        prevJobStatusRef.current = body.job.status;
+        setActiveJob(body.job);
+      }
+      setSyncModalOpen(false);
+    } catch (err) {
+      setSyncFeedback(
+        err instanceof Error ? err.message : 'Không thể khởi chạy đồng bộ ngầm.'
+      );
+    } finally {
+      setStartingSync(false);
+    }
+  };
+
+  const handleCancelJob = async () => {
+    if (!isOwner || !activeJob || !auth.currentUser) return;
+    try {
+      const idToken = await auth.currentUser.getIdToken();
+      await fetch(`/api/storage/jobs?id=${encodeURIComponent(activeJob.id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      void fetchJobStatus();
+    } catch {
+      // ignore
+    }
+  };
 
   const filteredChapters = useMemo<ChapterItem[]>(() => {
     if (!manga) return [];
@@ -176,6 +341,18 @@ export function MangaDetailView({
       onOpenChapter(slug, filteredChapters[0].chapterNum, 0);
     }
   };
+
+  const activeProgressPercent =
+    activeJob && activeJob.totalTargets > 0
+      ? Math.min(
+          100,
+          Math.round(
+            ((activeJob.completedTargets + activeJob.failedTargets) /
+              activeJob.totalTargets) *
+              100
+          )
+        )
+      : 0;
 
   return (
     <div className="space-y-8 sm:space-y-10">
@@ -314,9 +491,92 @@ export function MangaDetailView({
                 Mới nhất: Chương {manga.latestChapterNum}
               </button>
             )}
+
+            {isOwner && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (manga.chapters.length > 0) {
+                    setSyncFrom(Math.min(...manga.chapters.map((c) => c.chapterNum)));
+                    setSyncTo(Math.max(...manga.chapters.map((c) => c.chapterNum)));
+                  }
+                  setSyncFeedback(null);
+                  setSyncModalOpen(true);
+                }}
+                className="min-h-[46px] px-4 py-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-sm font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:border-[var(--accent)] flex items-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                {isJobActive ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)]" />
+                ) : (
+                  <CloudUpload className="w-4 h-4 text-[var(--accent)]" />
+                )}
+                <span>{isJobActive ? 'Đang lưu kho CDN...' : 'Lưu kho CDN'}</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
+
+      {/* Live Background Sync Banner for this Manga (Owner only) */}
+      {isOwner && activeJob && (isJobActive || activeJob.status === 'failed') && (
+        <section className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              {isJobActive ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[var(--accent)] shrink-0" />
+              ) : (
+                <HardDrive className="w-4 h-4 text-red-400 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[var(--text-primary)] truncate">
+                  {activeJob.status === 'queued'
+                    ? 'Đang chờ đồng bộ ngầm lên Appwrite CDN'
+                    : activeJob.status === 'running'
+                    ? `Đang đồng bộ ngầm: ${activeJob.currentLabel ?? '...'}`
+                    : `Đồng bộ ngầm gặp lỗi: ${activeJob.error ?? 'Không xác định'}`}
+                </p>
+                <p className="font-mono-num text-xs text-[var(--text-muted)]">
+                  Xong {activeJob.completedTargets}/{activeJob.totalTargets} chương
+                  {activeJob.failedTargets > 0 ? ` · Lỗi ${activeJob.failedTargets}` : ''}
+                  {activeJob.skippedTargets > 0 ? ` · Bỏ qua ${activeJob.skippedTargets}` : ''}
+                  {' · Bạn có thể đóng web, máy chủ vẫn tiếp tục chạy'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {isJobActive && (
+                <button
+                  type="button"
+                  onClick={() => void handleCancelJob()}
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-red-400/40 bg-red-500/10 text-xs font-medium text-red-300 flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  <span>Dừng</span>
+                </button>
+              )}
+              {onOpenStorageTab && (
+                <button
+                  type="button"
+                  onClick={onOpenStorageTab}
+                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Xem Kho CDN
+                </button>
+              )}
+            </div>
+          </div>
+
+          {isJobActive && (
+            <div className="h-1.5 rounded-full bg-[var(--bg-surface-subtle)] overflow-hidden">
+              <div
+                className="h-full bg-[var(--accent)] transition-all duration-300"
+                style={{ width: `${Math.max(4, activeProgressPercent)}%` }}
+              />
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Hairline Divider */}
       <hr className="border-[var(--border-hairline)]" />
@@ -491,6 +751,146 @@ export function MangaDetailView({
           </div>
         )}
       </section>
+
+      {/* Background CDN Sync Modal (Owner Only) */}
+      {isOwner && syncModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cdn-sync-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <h2
+                  id="cdn-sync-modal-title"
+                  className="font-editorial text-xl font-semibold text-[var(--text-primary)]"
+                >
+                  Lưu kho CDN Appwrite
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {manga.title} · Đã lưu {mirroredChaptersSet.size}/{manga.totalChapters} chương
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSyncModalOpen(false)}
+                aria-label="Đóng hộp thoại"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleStartBackgroundSync(e)} className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSyncScope('all')}
+                  className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                    syncScope === 'all'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Toàn bộ ({manga.totalChapters} chương)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSyncScope('range')}
+                  className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                    syncScope === 'range'
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  Chọn khoảng chương
+                </button>
+              </div>
+
+              {syncScope === 'range' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <label className="space-y-1">
+                    <span className="block text-xs text-[var(--text-secondary)]">
+                      Từ chương
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      step="any"
+                      value={syncFrom}
+                      onChange={(e) => setSyncFrom(Number(e.target.value) || 0)}
+                      className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono-num text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </label>
+                  <label className="space-y-1">
+                    <span className="block text-xs text-[var(--text-secondary)]">
+                      Đến chương
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100000}
+                      step="any"
+                      value={syncTo}
+                      onChange={(e) => setSyncTo(Number(e.target.value) || 0)}
+                      className="w-full min-h-[40px] px-3 py-1.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] font-mono-num text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <label className="flex items-center gap-2.5 text-xs sm:text-sm text-[var(--text-secondary)] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={syncSkipMirrored}
+                  onChange={(e) => setSyncSkipMirrored(e.target.checked)}
+                  className="w-4 h-4 accent-[var(--accent)] rounded cursor-pointer"
+                />
+                <span>Bỏ qua chương đã có trên Appwrite</span>
+              </label>
+
+              <p className="text-xs text-[var(--text-muted)] leading-relaxed rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-2.5">
+                Tiến trình sẽ chạy ngầm trên máy chủ (tự tải ảnh bìa + các chương và lưu vào bucket{' '}
+                <span className="font-mono-num">zimg</span>). Bạn có thể đóng tab hoặc đọc truyện khác mà không làm gián đoạn quá trình tải.
+              </p>
+
+              {syncFeedback && (
+                <p
+                  role="alert"
+                  className="text-xs text-red-400 rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2"
+                >
+                  {syncFeedback}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setSyncModalOpen(false)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-[var(--border-hairline)] text-sm text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  disabled={startingSync}
+                  className="min-h-[42px] px-5 py-2 rounded-xl bg-[var(--accent)] text-[#111215] text-sm font-semibold hover:bg-[var(--accent-hover)] disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+                >
+                  {startingSync ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <CloudUpload className="w-4 h-4" />
+                  )}
+                  <span>{startingSync ? 'Đang khởi chạy...' : 'Chạy đồng bộ ngầm'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
